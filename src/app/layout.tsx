@@ -1,9 +1,24 @@
 import type { Metadata, Viewport } from "next";
+import { resolveSiteUrl } from "@/lib/site-config";
 import "./globals.css";
 
+const siteUrl = resolveSiteUrl();
+
 export const metadata: Metadata = {
+  metadataBase: new URL(siteUrl),
   title: "WMS Depósito",
   description: "Sistema de gestión de depósito para operación logística",
+  alternates: {
+    canonical: "/",
+  },
+  openGraph: {
+    title: "WMS Depósito",
+    description: "Sistema de gestión de depósito para operación logística",
+    url: siteUrl,
+    siteName: "CLI Logística",
+    locale: "es_AR",
+    type: "website",
+  },
 };
 
 export const viewport: Viewport = {

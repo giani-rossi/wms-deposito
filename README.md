@@ -100,7 +100,7 @@ NEXT_PUBLIC_SUPABASE_URL=http://localhost:54321
 NEXT_PUBLIC_SUPABASE_ANON_KEY=<anon key que imprime supabase start>
 SUPABASE_SERVICE_ROLE_KEY=<service_role key que imprime supabase start>
 OPENAI_API_KEY=<tu key de OpenAI>
-NEXT_PUBLIC_APP_URL=http://localhost:3000
+NEXT_PUBLIC_SITE_URL=http://localhost:3000
 ```
 
 - Supabase Studio local: http://localhost:54323
@@ -162,8 +162,15 @@ npm run typecheck
 ## Deploy en Vercel
 
 1. Importar el repo en Vercel.
-2. Cargar las variables de entorno (las 5 del `.env.example`).
-3. Deploy. El esquema se gestiona aparte con `supabase db push` contra tu
+2. Configurar dominio **`app.cli-logistica.lat`** (el sistema y portal cliente).
+   `www.cli-logistica.lat` queda reservado para la landing pública (otro proyecto).
+3. Cargar las variables de entorno del `.env.example`.
+4. En producción, setear:
+   - `NEXT_PUBLIC_SITE_URL=https://app.cli-logistica.lat`
+5. En **Supabase → Authentication → URL Configuration** (sin cambios de esquema):
+   - **Site URL:** `https://app.cli-logistica.lat`
+   - **Redirect URLs:** `https://app.cli-logistica.lat/**`
+6. Deploy. El esquema se gestiona aparte con `supabase db push` contra tu
    proyecto Cloud.
 
 ---

@@ -63,7 +63,7 @@ describe("auth callback redirect", () => {
 
   it("no redirige a login directo desde callback config", () => {
     const url = buildAuthCallbackUrl(
-      "https://wms-deposito.vercel.app",
+      "https://app.cli-logistica.lat",
       "/auth/set-password"
     );
     expect(url).toContain("/auth/callback");

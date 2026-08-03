@@ -11,7 +11,7 @@ import {
 describe("parseAuthCallbackUrl", () => {
   it("lee code en query", () => {
     const params = parseAuthCallbackUrl(
-      "https://cli-logistica.lat/auth/callback?code=abc&next=%2Fauth%2Fset-password"
+      "https://app.cli-logistica.lat/auth/callback?code=abc&next=%2Fauth%2Fset-password"
     );
     expect(params.code).toBe("abc");
     expect(params.next).toBe("/auth/set-password");
@@ -19,7 +19,7 @@ describe("parseAuthCallbackUrl", () => {
 
   it("lee token_hash y type en query", () => {
     const params = parseAuthCallbackUrl(
-      "https://cli-logistica.lat/auth/callback?token_hash=hash123&type=invite&next=%2Fauth%2Fset-password"
+      "https://app.cli-logistica.lat/auth/callback?token_hash=hash123&type=invite&next=%2Fauth%2Fset-password"
     );
     expect(params.tokenHash).toBe("hash123");
     expect(params.type).toBe("invite");
@@ -27,7 +27,7 @@ describe("parseAuthCallbackUrl", () => {
 
   it("lee tokens y errores en hash", () => {
     const params = parseAuthCallbackUrl(
-      "https://cli-logistica.lat/auth/callback?next=%2Fauth%2Fset-password#access_token=at&refresh_token=rt"
+      "https://app.cli-logistica.lat/auth/callback?next=%2Fauth%2Fset-password#access_token=at&refresh_token=rt"
     );
     expect(params.hashAccessToken).toBe("at");
     expect(params.hashRefreshToken).toBe("rt");
@@ -35,7 +35,7 @@ describe("parseAuthCallbackUrl", () => {
 
   it("lee otp_expired en hash", () => {
     const params = parseAuthCallbackUrl(
-      "https://cli-logistica.lat/auth/callback#error=access_denied&error_code=otp_expired&error_description=Email+link+is+invalid+or+has+expired"
+      "https://app.cli-logistica.lat/auth/callback#error=access_denied&error_code=otp_expired&error_description=Email+link+is+invalid+or+has+expired"
     );
     expect(params.hashError).toBe("access_denied");
     expect(params.hashErrorCode).toBe("otp_expired");
@@ -45,7 +45,7 @@ describe("parseAuthCallbackUrl", () => {
 describe("auth callback errors", () => {
   it("marca otp_expired como link expirado", () => {
     const params = parseAuthCallbackUrl(
-      "https://cli-logistica.lat/auth/callback#error=access_denied&error_code=otp_expired"
+      "https://app.cli-logistica.lat/auth/callback#error=access_denied&error_code=otp_expired"
     );
     expect(isAuthLinkExpiredError(params)).toBe(true);
     expect(getAuthCallbackLoginError(params)).toBe("auth_link_expired");
@@ -53,7 +53,7 @@ describe("auth callback errors", () => {
 
   it("no marca callback válido como expirado", () => {
     const params = parseAuthCallbackUrl(
-      "https://cli-logistica.lat/auth/callback?token_hash=abc&type=recovery"
+      "https://app.cli-logistica.lat/auth/callback?token_hash=abc&type=recovery"
     );
     expect(getAuthCallbackLoginError(params)).toBeNull();
   });
@@ -62,13 +62,13 @@ describe("auth callback errors", () => {
     expect(
       hasAuthCallbackCredentials(
         parseAuthCallbackUrl(
-          "https://cli-logistica.lat/auth/callback?code=abc"
+          "https://app.cli-logistica.lat/auth/callback?code=abc"
         )
       )
     ).toBe(true);
     expect(
       hasAuthCallbackCredentials(
-        parseAuthCallbackUrl("https://cli-logistica.lat/auth/callback")
+        parseAuthCallbackUrl("https://app.cli-logistica.lat/auth/callback")
       )
     ).toBe(false);
   });
@@ -78,7 +78,7 @@ describe("resolveAuthCallbackNextPath", () => {
   it("default a set-password", () => {
     expect(
       resolveAuthCallbackNextPath(
-        parseAuthCallbackUrl("https://cli-logistica.lat/auth/callback")
+        parseAuthCallbackUrl("https://app.cli-logistica.lat/auth/callback")
       )
     ).toBe("/auth/set-password");
   });

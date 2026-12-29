@@ -196,6 +196,7 @@ export type LocateInput = z.infer<typeof locateInputSchema>;
 export const locateReadyLogisticUnitSchema = z.object({
   logistic_unit_id: z.string().uuid("Unidad logística inválida"),
   destination: locateDestinationSchema,
+  notes: z.string().trim().max(1000).optional(),
 });
 
 export type LocateReadyLogisticUnitInput = z.infer<

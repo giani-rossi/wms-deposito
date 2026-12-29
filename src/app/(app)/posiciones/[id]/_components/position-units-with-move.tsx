@@ -11,6 +11,7 @@ import {
   SplitSquareVertical,
   Check,
 } from "lucide-react";
+import { resolveSplitUnitAction } from "@/lib/actions/resolve-split-unit";
 import { moveLogisticUnitAction } from "@/lib/actions/internal-movement";
 import {
   splitLogisticUnitAction,
@@ -60,6 +61,8 @@ export type SplittableContentLine = {
   unitOfMeasure: string | null;
 };
 
+export type RecoveryOrderOption = { id: string; label: string };
+
 export type MoveableUnit = {
   id: string;
   code: string;
@@ -72,21 +75,25 @@ export type MoveableUnit = {
   currentPositionCode: string;
   contentLines: SplittableContentLine[];
   canSplit: boolean;
+  canRecover: boolean;
 };
 
 export function PositionUnitsWithMove({
   units,
   destinationsByClient,
+  recoveryOrdersByClient,
   currentPositionId,
   staff,
 }: {
   units: MoveableUnit[];
   destinationsByClient: Record<string, MoveDestinationOption[]>;
+  recoveryOrdersByClient: Record<string, RecoveryOrderOption[]>;
   currentPositionId: string;
   staff: boolean;
 }) {
   const [moveTarget, setMoveTarget] = useState<MoveableUnit | null>(null);
   const [splitTarget, setSplitTarget] = useState<MoveableUnit | null>(null);
+  const [recoveryTarget, setRecoveryTarget] = useState<MoveableUnit | null>(null);
 
   const moveDestinations = moveTarget
     ? (destinationsByClient[moveTarget.clientId] ?? [])
@@ -163,6 +170,10 @@ export function PositionUnitsWithMove({
                         Mover
                       </Button>
                     </div>
+                  ) : u.canRecover ? (
+                    <Button type="button" variant="outline" size="sm" onClick={() => setRecoveryTarget(u)}>
+                      <MapPin className="h-4 w-4" /> Resolver ubicación / retiro
+                    </Button>
                   ) : (
                     <span className="text-xs text-muted-foreground">—</span>
                   )}
@@ -179,6 +190,16 @@ export function PositionUnitsWithMove({
         currentPositionId={currentPositionId}
         onClose={() => setMoveTarget(null)}
       />
+
+      {recoveryTarget && (
+        <RecoverSplitModal
+          key={recoveryTarget.id}
+          unit={recoveryTarget}
+          destinations={destinationsByClient[recoveryTarget.clientId] ?? []}
+          orders={recoveryOrdersByClient[recoveryTarget.clientId] ?? []}
+          onClose={() => setRecoveryTarget(null)}
+        />
+      )}
 
       <SplitLogisticUnitModal
         unit={splitTarget}
@@ -389,7 +410,7 @@ function SplitLogisticUnitModal({
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
   const [error, setError] = useState<string | null>(null);
-  const [destination, setDestination] = useState<SplitDestination>("relocate");
+  const [destination, setDestination] = useState<SplitDestination | "">("");
   const [rackDestId, setRackDestId] = useState("");
   const [override, setOverride] = useState(false);
   const [notes, setNotes] = useState("");
@@ -419,7 +440,7 @@ function SplitLogisticUnitModal({
   );
 
   const confirmDisabled =
-    isPending ||
+    isPending || !destination ||
     (destination === "rack" && !rackDestId) ||
     (needsOverride && !override) ||
     (needsOverride && override && !notes.trim());
@@ -427,7 +448,7 @@ function SplitLogisticUnitModal({
   function close() {
     if (isPending) return;
     setError(null);
-    setDestination("relocate");
+    setDestination("");
     setRackDestId("");
     setOverride(false);
     setNotes("");
@@ -441,7 +462,7 @@ function SplitLogisticUnitModal({
   }
 
   function onConfirm() {
-    if (!unit) return;
+    if (!unit || !destination) return;
 
     const lines = unit.contentLines
       .map((line) => ({
@@ -467,7 +488,7 @@ function SplitLogisticUnitModal({
     }
 
     if (destination === "rack" && !rackDestId) {
-      setError("Elegí la posición rack destino.");
+      setError("Elegí la posición de almacenamiento final.");
       return;
     }
     if (needsOverride && !override) {
@@ -563,8 +584,13 @@ function SplitLogisticUnitModal({
               <p>
                 La UL hija quedó en{" "}
                 <span className="font-mono">FLOOR-INBOUND-01</span>, lista para
-                ubicar en rack.
+                ubicar en almacenamiento final.
               </p>
+              {success.targetPositionId && (
+                <Link href={`/posiciones/${success.targetPositionId}`} className="block font-medium text-primary hover:underline">
+                  Ir a Piso ingreso para ubicar o preparar retiro
+                </Link>
+              )}
               {success.inboundOrderId ? (
                 <Link
                   href={`/ordenes-ingreso/${success.inboundOrderId}#ubicacion`}
@@ -583,7 +609,7 @@ function SplitLogisticUnitModal({
             <p className="text-sm text-muted-foreground">
               La UL hija quedó en{" "}
               <span className="font-mono">FLOOR-OUTBOUND-01</span>. Lista en
-              piso retiro para futura orden de retiro.
+              piso retiro. Agregala desde Stock disponible de la orden de retiro.
             </p>
           ) : (
             <p className="text-sm text-muted-foreground">
@@ -650,27 +676,28 @@ function SplitLogisticUnitModal({
               id="split-destination"
               value={destination}
               onChange={(e) => {
-                setDestination(e.target.value as SplitDestination);
+                setDestination(e.target.value as SplitDestination | "");
                 setRackDestId("");
                 setOverride(false);
                 setNotes("");
                 setError(null);
               }}
             >
+              <option value="" disabled>Seleccioná el destino según la operación…</option>
               <option value="relocate">
-                Reubicar después (FLOOR-INBOUND-01)
+                Reubicar después (Piso ingreso)
               </option>
               <option value="outbound">
-                Preparar retiro (FLOOR-OUTBOUND-01)
+                Preparar retiro (Piso retiro)
               </option>
-              <option value="rack">Ubicar directamente en rack</option>
+              <option value="rack">Ubicar directamente (rack o piso guardado)</option>
             </Select>
           </div>
 
           {destination === "rack" && (
             <>
               <div className="space-y-2">
-                <Label htmlFor="split-rack-dest">Posición rack destino</Label>
+                <Label htmlFor="split-rack-dest">Posición de almacenamiento final</Label>
                 <Select
                   id="split-rack-dest"
                   value={rackDestId}
@@ -743,6 +770,101 @@ function SplitLogisticUnitModal({
           )}
         </div>
       )}
+    </Modal>
+  );
+}
+
+function RecoverSplitModal({ unit, destinations, orders, onClose }: {
+  unit: MoveableUnit;
+  destinations: MoveDestinationOption[];
+  orders: RecoveryOrderOption[];
+  onClose: () => void;
+}) {
+  const router = useRouter();
+  const [mode, setMode] = useState<"" | "storage" | "outbound">("");
+  const [position, setPosition] = useState("");
+  const [order, setOrder] = useState("");
+  const [override, setOverride] = useState(false);
+  const [notes, setNotes] = useState("");
+  const [confirmed, setConfirmed] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [pending, startTransition] = useTransition();
+  const selected = destinations.find(d => d.id === position);
+  const canSubmit = confirmed && (mode === "storage"
+    ? !!selected && (!selected.requiresOverride || (override && !!notes.trim()))
+    : mode === "outbound" && !!order);
+
+  function reset() {
+    setPosition(""); setOrder(""); setOverride(false); setNotes(""); setConfirmed(false); setError(null);
+  }
+
+  function submit() {
+    if (!canSubmit || pending) return;
+    setError(null);
+    startTransition(async () => {
+      const result = await resolveSplitUnitAction(mode === "storage"
+        ? { logistic_unit_id: unit.id, destination: "storage", position_id: position, override, notes }
+        : { logistic_unit_id: unit.id, destination: "outbound", outbound_order_id: order });
+      if (!result.ok) { setError(result.error ?? "No se pudo completar la operación."); return; }
+      onClose();
+      if (mode === "outbound") router.push(`/ordenes-retiro/${order}#unidades`);
+      router.refresh();
+    });
+  }
+
+  return (
+    <Modal open onClose={() => { if (!pending) onClose(); }}
+      title={`Resolver ${unit.code}`}
+      description={`${unit.clientName} · ${LOGISTIC_UNIT_TYPE_LABELS[unit.type]} · ${unit.stockSummary || "Unidad fraccionada"}`}
+      footer={<>
+        <Button variant="outline" disabled={pending} onClick={onClose}>Cancelar</Button>
+        <Button disabled={pending || !canSubmit} onClick={submit}>
+          {pending && <Loader2 className="h-4 w-4 animate-spin" />}
+          {mode === "outbound" ? "Confirmar preparación" : "Confirmar ubicación"}
+        </Button>
+      </>}>
+      <div className="space-y-4">
+        <p className="text-sm text-muted-foreground">Se mueve la unidad ya fraccionada completa, sin crear otra ni descontar nuevamente su contenido.</p>
+        <Label htmlFor="recover-mode">Destino de la unidad</Label>
+        <Select id="recover-mode" value={mode} disabled={pending} onChange={e => { reset(); setMode(e.target.value as typeof mode); }}>
+          <option value="">Seleccionar…</option>
+          <option value="storage">Ubicar en rack o piso guardado</option>
+          <option value="outbound">Preparar retiro y asociar a una orden</option>
+        </Select>
+        {mode === "storage" && <>
+          <Label htmlFor="recover-position">Posición destino</Label>
+          <Select id="recover-position" value={position} disabled={pending} onChange={e => {
+            setPosition(e.target.value); setOverride(false); setNotes(""); setConfirmed(false);
+          }}>
+            <option value="">Seleccionar…</option>
+            {destinations.map(d => <option key={d.id} value={d.id}>{d.optionLabel}</option>)}
+          </Select>
+          {selected?.warningMessage && <p className="text-sm text-muted-foreground">{selected.warningMessage}</p>}
+          {selected?.requiresOverride && <>
+            <label className="flex items-center gap-2 text-sm">
+              <Checkbox checked={override} disabled={pending} onChange={e => { setOverride(e.target.checked); setConfirmed(false); }} />
+              Confirmo la excepción de ubicación
+            </label>
+            <Label htmlFor="recover-notes">Motivo obligatorio</Label>
+            <Textarea id="recover-notes" value={notes} disabled={pending} onChange={e => setNotes(e.target.value)} />
+          </>}
+          <p className="text-xs text-muted-foreground">Una ubicación física real genera el servicio de asignación de ubicación habitual.</p>
+        </>}
+        {mode === "outbound" && <>
+          <Label htmlFor="recover-order">Orden de retiro del cliente</Label>
+          <Select id="recover-order" value={order} disabled={pending} onChange={e => { setOrder(e.target.value); setConfirmed(false); }}>
+            <option value="">Seleccionar…</option>
+            {orders.map(o => <option key={o.id} value={o.id}>{o.label}</option>)}
+          </Select>
+          {orders.length === 0 ? <p className="text-sm">No hay órdenes abiertas de este cliente. <Link className="underline" href="/ordenes-retiro/nueva">Crear orden de retiro</Link> y volver aquí.</p>
+            : <p className="text-xs text-muted-foreground">Quedará preparada en piso retiro. La carga se factura al confirmar la salida, según el tipo físico registrado de la UL (1 unidad logística). Si no representa la mercadería real, consultá a administración antes de confirmar la salida.</p>}
+        </>}
+        {mode && <label className="flex items-center gap-2 rounded-md border p-3 text-sm">
+          <Checkbox checked={confirmed} disabled={pending} onChange={e => setConfirmed(e.target.checked)} />
+          Confirmo que la mercadería fue trasladada físicamente al destino seleccionado.
+        </label>}
+        {error && <p className="text-sm text-destructive" role="alert">{error}</p>}
+      </div>
     </Modal>
   );
 }

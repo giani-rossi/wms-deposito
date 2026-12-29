@@ -4,6 +4,7 @@ const splitLineSchema = z.object({
   content_id: z.string().uuid("Línea de contenido inválida"),
   quantity: z.coerce
     .number({ invalid_type_error: "Cantidad inválida" })
+    .finite("Cantidad inválida")
     .positive("La cantidad debe ser mayor a cero"),
 });
 
@@ -27,10 +28,13 @@ export const splitLogisticUnitSchema = z
     notes: notesField,
   })
   .superRefine((data, ctx) => {
+    if (new Set(data.lines.map(line => line.content_id)).size !== data.lines.length) {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["lines"], message: "No se puede repetir una línea de contenido." });
+    }
     if (data.destination === "rack" && !data.target_position_id) {
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
-        message: "Elegí la posición rack destino.",
+        message: "Elegí la posición de almacenamiento final.",
         path: ["target_position_id"],
       });
     }

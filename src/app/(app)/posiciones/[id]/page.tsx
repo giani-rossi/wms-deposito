@@ -25,6 +25,7 @@ import {
   FINAL_STORAGE_POSITION_TYPES,
 } from "@/lib/constants";
 import { formatDate, formatDateTime, orDash } from "@/lib/format";
+import { RECOVERABLE_OUTBOUND_STATUSES } from "@/lib/validation/resolve-split-unit";
 import { classifyMoveDestination } from "@/lib/movements/classify-move-destination";
 import { PageHeader } from "@/components/layout/page-header";
 import { EmptyState } from "@/components/layout/empty-state";
@@ -52,6 +53,7 @@ import { PositionControls } from "../_components/position-controls";
 import {
   PositionUnitsWithMove,
   type MoveDestinationOption,
+  type RecoveryOrderOption,
 } from "./_components/position-units-with-move";
 
 export const dynamic = "force-dynamic";
@@ -193,7 +195,7 @@ export default async function PosicionFichaPage({
   const { data: unitContentsRaw } = unitIds.length
     ? await supabase
         .from("logistic_unit_contents")
-        .select("id, logistic_unit_id, product_id, quantity, unit_of_measure, lot")
+        .select("id, logistic_unit_id, product_id, quantity, unit_of_measure, lot, status")
         .in("logistic_unit_id", unitIds)
         .gt("quantity", 0)
     : { data: [] as const };
@@ -221,6 +223,7 @@ export default async function PosicionFichaPage({
     }[]
   >();
   for (const row of unitContentsRaw ?? []) {
+    if (row.status !== "available") continue;
     const product = contentProductMap.get(row.product_id);
     const line = {
       id: row.id,
@@ -269,8 +272,10 @@ export default async function PosicionFichaPage({
       currentPositionCode: position.code,
       clientId: u.client_id,
       contentLines,
+      canRecover: position.type === "floor_inbound" && u.status === "ready_to_locate"
+        && u.parent_logistic_unit_id != null && u.is_available,
       canSplit:
-        isFinalStoragePosition(position.type) &&
+        u.is_available && isFinalStoragePosition(position.type) &&
         u.status === "located" &&
         contentLines.length > 0,
     };
@@ -303,6 +308,19 @@ export default async function PosicionFichaPage({
   const destinationsByClient: Record<string, MoveDestinationOption[]> = {};
   for (const cid of uniqueClientIds) {
     destinationsByClient[cid] = buildDestinationsForClient(cid);
+  }
+
+  const recoveryClients = [...new Set(moveableUnits.filter(u => u.canRecover).map(u => u.clientId))];
+  const recoveryOrdersByClient: Record<string, RecoveryOrderOption[]> = {};
+  if (staff && recoveryClients.length) {
+    const { data: recoveryOrders } = await supabase.from("outbound_orders")
+      .select("id, client_id, document_number")
+      .in("client_id", recoveryClients)
+      .in("status", [...RECOVERABLE_OUTBOUND_STATUSES])
+      .order("date_time", { ascending: false });
+    for (const o of recoveryOrders ?? []) {
+      (recoveryOrdersByClient[o.client_id] ??= []).push({ id: o.id, label: o.document_number ?? o.id });
+    }
   }
 
   const internalMovements = movementRows.filter(
@@ -414,6 +432,7 @@ export default async function PosicionFichaPage({
       <PositionUnitsWithMove
         units={moveableUnits}
         destinationsByClient={destinationsByClient}
+        recoveryOrdersByClient={recoveryOrdersByClient}
         currentPositionId={id}
         staff={staff}
       />

@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
 import { requireProfile, isStaff } from "@/lib/auth";
+import { isFinalStoragePosition } from "@/lib/constants";
 import {
   classifyMoveDestination,
   moveDestinationOverrideRequiredMessage,
@@ -20,15 +21,13 @@ export type SplitLogisticUnitResult =
       parentExited: boolean;
       inboundOrderId: string | null;
       targetPositionCode: string | null;
+      targetPositionId: string | null;
     }
   | { ok: false; error: string };
 
 /**
  * Fracciona stock de una UL ubicada en rack o piso guardado hacia una UL hija en
- * piso ingreso, piso retiro o rack directo. Operación atómica vía RPC Postgres.
- *
- * TODO: Permitir destino floor_temporary (FLOOR-STORAGE-XX) como almacenamiento
- * final, igual que rack. Hoy el destino "rack" y el RPC validan solo type=rack.
+ * piso ingreso, piso retiro o almacenamiento final directo. Operación atómica vía RPC Postgres.
  */
 export async function splitLogisticUnitAction(
   input: unknown
@@ -69,7 +68,7 @@ export async function splitLogisticUnitAction(
   if (parsed.data.destination === "rack") {
     const targetId = parsed.data.target_position_id;
     if (!targetId) {
-      return { ok: false, error: "Elegí la posición rack destino." };
+      return { ok: false, error: "Elegí la posición de almacenamiento final." };
     }
     if (targetId === parent.current_position_id) {
       return {
@@ -91,11 +90,10 @@ export async function splitLogisticUnitAction(
         .eq("status", "located"),
     ]);
 
-    if (!targetPos || targetPos.type !== "rack") {
-      // TODO: aceptar floor_temporary (FLOOR-STORAGE-XX) como destino final.
+    if (!targetPos || !isFinalStoragePosition(targetPos.type)) {
       return {
         ok: false,
-        error: "El destino debe ser una posición de rack.",
+        error: "El destino debe ser rack o piso guardado.",
       };
     }
 
@@ -152,6 +150,7 @@ export async function splitLogisticUnitAction(
     destination?: string;
     parent_exited?: boolean;
     target_position_code?: string | null;
+    target_position_id?: string | null;
   } | null;
 
   if (!result?.child_id || !result.child_code) {
@@ -190,5 +189,6 @@ export async function splitLogisticUnitAction(
     parentExited: Boolean(result.parent_exited),
     inboundOrderId: parent.inbound_order_id,
     targetPositionCode: result.target_position_code ?? null,
+    targetPositionId: result.target_position_id ?? null,
   };
 }

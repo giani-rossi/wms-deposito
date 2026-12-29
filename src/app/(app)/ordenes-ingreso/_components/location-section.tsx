@@ -773,6 +773,7 @@ function LocateReadyLogisticUnitModal({
   const [positionId, setPositionId] = useState("");
   const [assign, setAssign] = useState(true);
   const [override, setOverride] = useState(false);
+  const [notes, setNotes] = useState("");
   const [finalStatus, setFinalStatus] = useState<FinalStatusChoice>("");
 
   const selected = positionId
@@ -792,6 +793,7 @@ function LocateReadyLogisticUnitModal({
     setPositionId("");
     setAssign(true);
     setOverride(false);
+    setNotes("");
     setFinalStatus("");
     setError(null);
     onClose();
@@ -807,10 +809,15 @@ function LocateReadyLogisticUnitModal({
       return;
     }
 
+    if (needsOverride && !notes.trim()) {
+      setError("Indicá el motivo de la excepción.");
+      return;
+    }
     setError(null);
     startTransition(async () => {
       const res = await locateReadyLogisticUnitAction({
         logistic_unit_id: unit.id,
+        notes,
         destination: {
           position_id: positionId,
           quantity: 1,
@@ -877,6 +884,7 @@ function LocateReadyLogisticUnitModal({
             onChange={(e) => {
               setPositionId(e.target.value);
               setOverride(false);
+              setNotes("");
               setError(null);
             }}
           >
@@ -930,6 +938,12 @@ function LocateReadyLogisticUnitModal({
           </label>
         )}
 
+        {needsOverride && override && (
+          <div className="space-y-2">
+            <Label htmlFor="ready-override-notes">Motivo del override</Label>
+            <Input id="ready-override-notes" value={notes} onChange={(e) => setNotes(e.target.value)} />
+          </div>
+        )}
         {selected && (
           <div className="space-y-1">
             <Label className="text-xs">Estado de ocupación tras ubicar</Label>

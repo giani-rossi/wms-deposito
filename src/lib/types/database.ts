@@ -886,6 +886,18 @@ export interface Database {
         Args: { p_order_id: string; p_user_id: string };
         Returns: Json;
       };
+      resolve_ready_split_unit: {
+        Args: {
+          p_unit_id: string;
+          p_target_position_id?: string | null;
+          p_order_id?: string | null;
+          p_override?: boolean;
+          p_notes?: string | null;
+          p_assign_to_client?: boolean;
+          p_final_status?: PositionStatus | null;
+        };
+        Returns: Json;
+      };
       split_logistic_unit: {
         Args: {
           p_parent_unit_id: string;

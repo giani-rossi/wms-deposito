@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
 import { requireProfile, isStaff } from "@/lib/auth";
+import { resolveSplitUnitAction } from "@/lib/actions/resolve-split-unit";
 import { refreshInboundLocationStatus } from "@/lib/actions/inbound-location-status";
 import { BILLING_UNIT_BY_LOGISTIC_TYPE, isFinalStoragePosition } from "@/lib/constants";
 import { locateReadyLogisticUnitSchema } from "@/lib/validation/inbound";
@@ -46,6 +47,15 @@ export async function locateReadyLogisticUnitAction(
 
   if (!unit) {
     return { ok: false, error: "Unidad logística no encontrada." };
+  }
+  // A split child is already received stock. Resolve it atomically instead of
+  // counting another physical receipt or leaving the content in floor_inbound.
+  if (unit.parent_logistic_unit_id) {
+    return resolveSplitUnitAction({
+      logistic_unit_id, destination: "storage", position_id: dest.position_id,
+      assign_to_client: dest.assign_to_client, override: dest.override,
+      final_status: dest.final_status, notes: parsed.data.notes,
+    });
   }
   if (unit.status !== "ready_to_locate") {
     return {
@@ -128,6 +138,8 @@ export async function locateReadyLogisticUnitAction(
     }
     overrideNote += " · Override: mezcla de clientes en la misma posición";
   }
+
+  if (overrideNote && parsed.data.notes) overrideNote += " · Motivo: " + parsed.data.notes;
 
   if (!pos.assigned_client_id && dest.assign_to_client) {
     await supabase
